@@ -73,6 +73,18 @@ if (existsSync(join(here, 'screenshots'))) {
   cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
 }
 
+// The playable game starts at game/index.html — if it is missing or a
+// stub, the hand-in looks complete but nothing plays. Require a real
+// file (a thin shell that loads src/main.js is a few hundred bytes,
+// so 256 is the floor that still catches an empty or stub file).
+const INDEX_MIN_BYTES = 256;
+const indexPath = join(out, 'game', 'index.html');
+if (!existsSync(indexPath) || statSync(indexPath).size < INDEX_MIN_BYTES) {
+  const indexBytes = existsSync(indexPath) ? statSync(indexPath).size : 0;
+  console.error(`main.ts: game/index.html is missing or only ${indexBytes} bytes — the playable entry point must be at least ${INDEX_MIN_BYTES} bytes.`);
+  process.exitCode = 1;
+}
+
 // The scorer's own caps (reference/gate.json): only text_max_bytes shapes
 // the bytes; the others refuse an entry the scorer would refuse — more
 // than 4 screenshots or one over 256 KiB; more than 993 files in game/ or
@@ -92,6 +104,16 @@ let dossierBytes = 0;
 const shotNames = existsSync(join(out, 'screenshots'))
   ? readdirSync(join(out, 'screenshots')).filter((n) => !n.startsWith('.')).sort()
   : [];
+// The gate only accepts PNG or JPEG screenshots. A stray .webp or .gif
+// from a later capture would fail the dossier build with a bare refusal,
+// so check extensions here with our own words before anything else.
+const SHOT_EXTENSIONS = ['.png', '.jpg', '.jpeg'];
+for (const name of shotNames) {
+  if (!SHOT_EXTENSIONS.some((ext) => name.toLowerCase().endsWith(ext))) {
+    console.error(`main.ts: screenshots/${name} is not a PNG or JPEG — the gate only accepts .png, .jpg, .jpeg.`);
+    process.exitCode = 1;
+  }
+}
 if (shotNames.length < 3 || shotNames.length > 4) {
   console.error(`main.ts: screenshots/ holds ${shotNames.length} images, need 3 or 4: ${shotNames.join(', ') || '(none)'}.`);
   process.exitCode = 1;
